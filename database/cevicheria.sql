@@ -1,0 +1,3 @@
+-- Base de datos completa del sistema
+-- Ya generada en el paso anterior
+-- Importar en phpMyAdmin antes de usar el sistema
