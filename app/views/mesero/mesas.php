@@ -99,6 +99,8 @@
 </div>
 
 <script>
+
+
 function accionMesa(id, estado, numero) {
   document.getElementById('modal-mesa-titulo').textContent = 'Mesa ' + numero;
   const body = document.getElementById('modal-mesa-body');
@@ -112,19 +114,42 @@ function accionMesa(id, estado, numero) {
          class="btn btn-primary btn-block">
         🍽️ Tomar pedido
       </a>`;
+
   } else if (estado === 'ocupada') {
-    body.innerHTML = `
-      <p style="color:var(--gris);font-size:.88rem;text-align:center">
-        Mesa ocupada — ¿qué deseas hacer?
-      </p>
-      <a href="<?= BASE_URL ?>/pedido/nuevo?mesa=${id}"
-         class="btn btn-dorado btn-block">
-        ➕ Agregar más platos
-      </a>
-      <a href="<?= BASE_URL ?>/pedido/ver?mesa=${id}"
-         class="btn btn-outline btn-block">
-        👁️ Ver pedido actual
-      </a>`;
+    // Verificar si hay platos listos en esta mesa
+    fetch(`<?= BASE_URL ?>/api/estado_pedido?mesa=${id}`, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(r => r.json())
+    .then(d => {
+      let btnListo = '';
+      if (d.hay_listo) {
+        btnListo = `
+          <a href="<?= BASE_URL ?>/mesero/ver_pedido?mesa=${id}"
+             class="btn btn-success btn-block"
+             style="animation:pulsar .8s ease infinite alternate">
+            ✅ ¡Platos listos! Confirmar entrega
+          </a>`;
+      }
+      body.innerHTML = `
+        ${btnListo}
+        <a href="<?= BASE_URL ?>/pedido/nuevo?mesa=${id}"
+           class="btn btn-dorado btn-block">
+          ➕ Agregar más platos
+        </a>
+        <a href="<?= BASE_URL ?>/mesero/ver_pedido?mesa=${id}"
+           class="btn btn-outline btn-block">
+          👁️ Ver pedido actual
+        </a>`;
+    })
+    .catch(() => {
+      body.innerHTML = `
+        <a href="<?= BASE_URL ?>/pedido/nuevo?mesa=${id}"
+           class="btn btn-dorado btn-block">➕ Agregar más platos</a>
+        <a href="<?= BASE_URL ?>/mesero/ver_pedido?mesa=${id}"
+           class="btn btn-outline btn-block">👁️ Ver pedido actual</a>`;
+    });
+
   } else if (estado === 'por_cobrar') {
     body.innerHTML = `
       <p style="color:var(--gris);font-size:.88rem;text-align:center">
@@ -134,6 +159,7 @@ function accionMesa(id, estado, numero) {
          class="btn btn-success btn-block">
         💰 Ir a cobrar
       </a>`;
+
   } else if (estado === 'reservada') {
     body.innerHTML = `
       <p style="color:var(--gris);font-size:.88rem;text-align:center">
@@ -150,4 +176,19 @@ function accionMesa(id, estado, numero) {
 
 // Auto-refresh cada 20 segundos
 setTimeout(() => location.reload(), 20000);
+
+// Revisar si hay pedidos listos para mostrar alerta especial
+function revisarPedidosListos() {
+  fetch('<?= BASE_URL ?>/api/notificaciones?desde=0', {
+    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.nuevas && d.nuevas.length > 0) {
+      d.nuevas.filter(n => n.tipo === 'plato_listo').forEach(n => {
+        // Ya lo maneja app.js con toast
+      });
+    }
+  });
+}
 </script>

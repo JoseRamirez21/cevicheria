@@ -146,4 +146,20 @@ class CocineroController extends Controller {
         $titulo = 'Historial de hoy';
         $this->view('cocinero/historial', compact('titulo','pedidos'));
     }
+    public function entregar(): void {
+    requerir_rol(ROL_COCINERO, ROL_ADMIN);
+    if (!$this->es_ajax()) { $this->redirect('cocinero/panel'); return; }
+
+    $pid = (int)($_POST['pedido_id'] ?? 0);
+    $db  = Database::get();
+
+    $db->prepare("UPDATE pedidos SET estado='entregado' WHERE id=?")
+       ->execute([$pid]);
+    $db->prepare("UPDATE detalle_pedido SET estado_item='entregado' WHERE pedido_id=?")
+       ->execute([$pid]);
+
+    header('Content-Type: application/json');
+    echo json_encode(['ok'=>true]);
+    exit;
+}
 }

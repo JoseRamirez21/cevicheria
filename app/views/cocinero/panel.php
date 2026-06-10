@@ -112,17 +112,21 @@
 
   <!-- Footer: marcar todo listo -->
   <div class="kds-foot">
-    <?php if ($p['estado'] === 'listo'): ?>
-      <span class="badge badge-verde btn-block text-center" style="padding:8px">
-        ✅ Todo listo — esperando mesero
-      </span>
-    <?php else: ?>
-      <button class="btn btn-primary btn-block btn-sm"
-              onclick="marcarTodo(<?= $p['id'] ?>)">
-        ✅ Todo listo
-      </button>
-    <?php endif; ?>
-  </div>
+  <?php if ($p['estado'] === 'entregado'): ?>
+    <span class="badge badge-azul btn-block text-center" style="padding:8px">
+      🚀 Entregado al cliente
+    </span>
+  <?php elseif ($p['estado'] === 'listo'): ?>
+    <span class="badge badge-verde btn-block text-center" style="padding:8px;display:block">
+      ✅ Listo — esperando que mesero confirme
+    </span>
+  <?php else: ?>
+    <button class="btn btn-primary btn-block btn-sm"
+            onclick="marcarTodo(<?= $p['id'] ?>)">
+      ✅ Todo listo
+    </button>
+  <?php endif; ?>
+</div>
 </div>
 <?php endforeach; ?>
 </div>

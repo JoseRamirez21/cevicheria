@@ -263,4 +263,38 @@ class PedidoController extends Controller {
         flash('success', 'Pedido cancelado.');
         $this->redirect('mesero/mesas');
     }
+    public function entregar(?string $param = null): void {
+    requerir_rol(ROL_MESERO, ROL_ADMIN);
+
+    $pedido_id = (int)($_POST['pedido_id'] ?? 0);
+    $db        = Database::get();
+
+    // Marcar ítems como entregados
+    $db->prepare("
+        UPDATE detalle_pedido SET estado_item='entregado'
+        WHERE pedido_id=? AND estado_item='listo'
+    ")->execute([$pedido_id]);
+
+    // Marcar pedido como entregado
+    $db->prepare("UPDATE pedidos SET estado='entregado' WHERE id=?")
+       ->execute([$pedido_id]);
+
+    // Notificar al cocinero que fue entregado
+    $s = $db->prepare("
+        SELECT m.numero FROM pedidos pe
+        JOIN mesas m ON m.id = pe.mesa_id
+        WHERE pe.id=?
+    ");
+    $s->execute([$pedido_id]);
+    $mn = $s->fetchColumn();
+
+    $db->prepare("
+        INSERT INTO notificaciones(tipo, mensaje, pedido_id, destinatario_rol)
+        VALUES('sistema', ?, ?, ?)
+    ")->execute(["🚀 Entregado — Mesa {$mn}", $pedido_id, ROL_COCINERO]);
+
+    header('Content-Type: application/json');
+    echo json_encode(['ok' => true]);
+    exit;
+}
 }

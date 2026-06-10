@@ -117,4 +117,41 @@ class MeseroController extends Controller {
         $titulo = 'Notificaciones';
         $this->view('mesero/notificaciones', compact('titulo','notifs'));
     }
+    public function ver_pedido(): void {
+    requerir_rol(ROL_MESERO, ROL_ADMIN);
+    $mesa_id = (int)($_GET['mesa'] ?? 0);
+    $db = Database::get();
+
+    $s = $db->prepare("
+        SELECT pe.*, m.numero as mn
+        FROM pedidos pe
+        JOIN mesas m ON m.id = pe.mesa_id
+        WHERE pe.mesa_id=?
+        AND pe.estado NOT IN ('cobrado','cancelado')
+        LIMIT 1
+    ");
+    $s->execute([$mesa_id]);
+    $pedido = $s->fetch();
+
+    if (!$pedido) {
+        flash('error','No hay pedido activo en esta mesa.');
+        $this->redirect('mesero/mesas');
+        return;
+    }
+
+    $s = $db->prepare("
+        SELECT dp.*, p.nombre as pnom,
+               GROUP_CONCAT(dper.valor_elegido SEPARATOR ', ') as perso
+        FROM detalle_pedido dp
+        JOIN platos p ON p.id = dp.plato_id
+        LEFT JOIN detalle_personalizacion dper ON dper.detalle_id = dp.id
+        WHERE dp.pedido_id = ?
+        GROUP BY dp.id
+    ");
+    $s->execute([$pedido['id']]);
+    $items = $s->fetchAll();
+
+    $titulo = 'Pedido — Mesa ' . $pedido['mn'];
+    $this->view('mesero/ver_pedido', compact('titulo','pedido','items'));
+}
 }
