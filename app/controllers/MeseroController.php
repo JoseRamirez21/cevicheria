@@ -106,17 +106,23 @@ class MeseroController extends Controller {
     }
 
     public function notificaciones(): void {
-        requerir_rol(ROL_MESERO);
-        $db = Database::get();
-        $notifs = $db->query("
-            SELECT * FROM notificaciones
-            WHERE destinatario_rol = 2
-            ORDER BY created_at DESC LIMIT 50
-        ")->fetchAll();
-        $db->query("UPDATE notificaciones SET leido=1 WHERE destinatario_rol=2");
-        $titulo = 'Notificaciones';
-        $this->view('mesero/notificaciones', compact('titulo','notifs'));
-    }
+    requerir_rol(ROL_MESERO, ROL_ADMIN);
+    $db = Database::get();
+
+    $notifs = $db->query("
+        SELECT n.*, m.numero as mesa_num
+        FROM notificaciones n
+        LEFT JOIN pedidos pe ON pe.id = n.pedido_id
+        LEFT JOIN mesas m ON m.id = pe.mesa_id
+        WHERE n.destinatario_rol = 2
+        ORDER BY n.created_at DESC LIMIT 50
+    ")->fetchAll();
+
+    $db->query("UPDATE notificaciones SET leido=1 WHERE destinatario_rol=2");
+
+    $titulo = 'Notificaciones';
+    $this->view('mesero/notificaciones', compact('titulo','notifs'));
+}
     public function ver_pedido(): void {
     requerir_rol(ROL_MESERO, ROL_ADMIN);
     $mesa_id = (int)($_GET['mesa'] ?? 0);
