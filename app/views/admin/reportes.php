@@ -76,46 +76,62 @@
 <div class="grid g2 mb-3">
 
   <!-- Top platos -->
-  <div class="card">
-    <div class="card-header"><h3>🏆 Top 10 platos más vendidos</h3></div>
-    <div class="card-body" style="padding:0">
-      <?php if (empty($top_platos)): ?>
-      <p class="text-center text-gris" style="padding:24px">Sin datos.</p>
-      <?php else: ?>
-      <table class="tabla">
-        <thead><tr><th>#</th><th>Plato</th><th>Cant.</th><th>Total</th></tr></thead>
-        <tbody>
-        <?php foreach ($top_platos as $i => $p): ?>
-        <tr>
-          <td>
-            <?php if ($i === 0): ?>🥇
-            <?php elseif ($i === 1): ?>🥈
-            <?php elseif ($i === 2): ?>🥉
-            <?php else: ?><?= $i+1 ?>
-            <?php endif; ?>
-          </td>
-          <td><strong><?= htmlspecialchars($p['nombre']) ?></strong></td>
-          <td><span class="badge badge-azul"><?= (int)$p['cantidad'] ?></span></td>
-          <td><?= precio((float)$p['total']) ?></td>
-        </tr>
-        <?php endforeach; ?>
-        </tbody>
-      </table>
-      <?php endif; ?>
+  <!-- Top Platos -->
+<div class="card card-small">
+    <div class="card-header">
+        <h3>🏆 Top 10 platos más vendidos</h3>
     </div>
-  </div>
 
-  <!-- Métodos de pago -->
-  <div class="card">
-    <div class="card-header"><h3>💳 Por método de pago</h3></div>
-    <div class="card-body" style="display:flex;align-items:center;justify-content:center;min-height:240px">
-      <?php if (empty($ventas_metodo)): ?>
-      <p class="text-center text-gris">Sin datos.</p>
-      <?php else: ?>
-      <canvas id="chartMetodos" style="max-width:240px"></canvas>
-      <?php endif; ?>
+    <div class="card-body p-0">
+        <?php if (empty($top_platos)): ?>
+        <p class="text-center text-gris py-3">Sin datos.</p>
+        <?php else: ?>
+        <div class="table-responsive">
+            <table class="tabla tabla-top">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Plato</th>
+                        <th>Cant.</th>
+                        <th>Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($top_platos as $i => $p): ?>
+                    <tr>
+                        <td>
+                            <?php if ($i === 0): ?>🥇
+                            <?php elseif ($i === 1): ?>🥈
+                            <?php elseif ($i === 2): ?>🥉
+                            <?php else: ?><?= $i+1 ?>
+                            <?php endif; ?>
+                        </td>
+                        <td><strong><?= htmlspecialchars($p['nombre']) ?></strong></td>
+                        <td><span class="badge badge-azul"><?= (int)$p['cantidad'] ?></span></td>
+                        <td><?= precio((float)$p['total']) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
     </div>
-  </div>
+</div>
+
+<!-- Métodos de Pago -->
+<div class="card card-small">
+    <div class="card-header">
+        <h3>💳 Por método de pago</h3>
+    </div>
+
+    <div class="card-body chart-donut-wrap">
+        <?php if (empty($ventas_metodo)): ?>
+            <p class="text-center text-gris">Sin datos.</p>
+        <?php else: ?>
+            <canvas id="chartMetodos"></canvas>
+        <?php endif; ?>
+    </div>
+</div>
 </div>
 
 <div class="grid g2">
@@ -219,10 +235,10 @@ new Chart(document.getElementById('chartHoras'), {
     }]
   },
   options: {
-    responsive: true,
-    plugins: { legend: { display: false } },
-    scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
-  }
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '70%'
+    }
 });
 <?php endif; ?>
 </script>
