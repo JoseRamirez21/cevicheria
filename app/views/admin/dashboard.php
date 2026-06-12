@@ -77,24 +77,30 @@
 </div>
 <?php endif; ?>
 
-<!-- GRÁFICAS -->
 <div class="grid g2 mb-3">
-  <div class="card">
-    <div class="card-header">
-      <h3><i class="fas fa-chart-line"></i> Ventas por hora</h3>
+
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fas fa-chart-line"></i> Ventas por hora</h3>
+        </div>
+        <div class="card-body">
+            <div class="chart-container">
+                <canvas id="chartHoras"></canvas>
+            </div>
+        </div>
     </div>
-    <div class="card-body">
-      <canvas id="chartHoras" height="130"></canvas>
+
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fas fa-chart-pie"></i> Método de pago</h3>
+        </div>
+        <div class="card-body">
+            <div class="chart-donut-container">
+                <canvas id="chartMetodos"></canvas>
+            </div>
+        </div>
     </div>
-  </div>
-  <div class="card">
-    <div class="card-header">
-      <h3><i class="fas fa-chart-pie"></i> Método de pago</h3>
-    </div>
-    <div class="card-body" style="display:flex;align-items:center;justify-content:center">
-      <canvas id="chartMetodos" height="150" style="max-width:220px"></canvas>
-    </div>
-  </div>
+
 </div>
 
 <!-- PEDIDOS ACTIVOS + RESUMEN -->
@@ -243,7 +249,10 @@ if (metodosData.length > 0) {
         borderColor: '#fff'
       }]
     },
-    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    options: {
+    responsive: true,
+    maintainAspectRatio: false
+}
   });
 } else {
   document.getElementById('chartMetodos').parentElement.innerHTML =

@@ -212,4 +212,420 @@ class AdminController extends Controller {
         flash('success','Estado de mesa actualizado.');
         $this->redirect('admin/mesas');
     }
+    // ── CAJA (vista admin) ──────────────────────────────────────
+public function caja(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    $cierres = $db->query("
+        SELECT cd.*, u.nombre as cajero
+        FROM caja_diaria cd
+        JOIN usuarios u ON u.id = cd.cajero_id
+        ORDER BY cd.fecha DESC LIMIT 30
+    ")->fetchAll();
+
+    $titulo = 'Caja';
+    $this->view('admin/caja', compact('titulo','cierres'));
+}
+
+public function caja_detalle(): void {
+    requerir_rol(ROL_ADMIN);
+    $id = (int)($_GET['id'] ?? 0);
+    $db = Database::get();
+
+    $s = $db->prepare("
+        SELECT cd.*, u.nombre as cajero
+        FROM caja_diaria cd
+        JOIN usuarios u ON u.id = cd.cajero_id
+        WHERE cd.id=?
+    ");
+    $s->execute([$id]);
+    $cierre = $s->fetch();
+
+    if (!$cierre) { $this->redirect('admin/caja'); return; }
+
+    $s = $db->prepare("
+        SELECT b.*, u.nombre as cajero, m.numero as mn
+        FROM boletas b
+        JOIN usuarios u ON u.id = b.cajero_id
+        JOIN pedidos pe ON pe.id = b.pedido_id
+        JOIN mesas m ON m.id = pe.mesa_id
+        WHERE DATE(b.created_at) = ?
+        ORDER BY b.created_at
+    ");
+    $s->execute([$cierre['fecha']]);
+    $boletas = $s->fetchAll();
+
+    $titulo = 'Detalle Cierre — ' . date('d/m/Y', strtotime($cierre['fecha']));
+    $this->view('admin/caja_detalle', compact('titulo','cierre','boletas'));
+}
+// ── CONFIGURACIÓN ────────────────────────────────────────────
+public function config(): void {
+    requerir_rol(ROL_ADMIN);
+
+    $campos = [
+        'nombre_negocio','ruc','direccion','telefono',
+        'serie_boleta','meta_dia','minutos_alerta_mesa',
+        'minutos_reposo','pin_kiosco',
+        'logo','qr_yape','qr_plin',
+    ];
+
+    $cfg = [];
+    foreach ($campos as $c) {
+        $cfg[$c] = get_config($c);
+    }
+
+    $flash  = get_flash();
+    $titulo = 'Configuración';
+    $this->view('admin/config', compact('titulo','cfg','flash'));
+}
+
+public function config_guardar(): void {
+    requerir_rol(ROL_ADMIN);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $this->redirect('admin/config'); return;
+    }
+
+    // Campos de texto
+    $textos = [
+        'nombre_negocio','ruc','direccion','telefono',
+        'serie_boleta','minutos_alerta_mesa',
+        'minutos_reposo','pin_kiosco',
+    ];
+    foreach ($textos as $campo) {
+        if (isset($_POST[$campo])) {
+            set_config($campo, sanitize($_POST[$campo]));
+        }
+    }
+
+    // Meta del día (se guarda en metas_dia para hoy)
+    if (isset($_POST['meta_dia'])) {
+        $meta = (float)$_POST['meta_dia'];
+        Database::get()->prepare("
+            INSERT INTO metas_dia(fecha, meta)
+            VALUES(CURDATE(), ?)
+            ON DUPLICATE KEY UPDATE meta = VALUES(meta)
+        ")->execute([$meta]);
+        set_config('meta_dia', (string)$meta);
+    }
+
+    // Subir logo
+    if (!empty($_FILES['logo']['name']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
+        $ruta = $this->subir_archivo($_FILES['logo'], 'logos');
+        if ($ruta) set_config('logo', $ruta);
+    }
+
+    // Subir QR Yape
+    if (!empty($_FILES['qr_yape']['name']) && $_FILES['qr_yape']['error'] === UPLOAD_ERR_OK) {
+        $ruta = $this->subir_archivo($_FILES['qr_yape'], 'qr');
+        if ($ruta) set_config('qr_yape', $ruta);
+    }
+
+    // Subir QR Plin
+    if (!empty($_FILES['qr_plin']['name']) && $_FILES['qr_plin']['error'] === UPLOAD_ERR_OK) {
+        $ruta = $this->subir_archivo($_FILES['qr_plin'], 'qr');
+        if ($ruta) set_config('qr_plin', $ruta);
+    }
+
+    bitacora('actualizar_config','configuracion',0);
+    flash('success','Configuración guardada correctamente.');
+    $this->redirect('admin/config');
+}
+
+// Helper interno para subir imágenes de configuración
+private function subir_archivo(array $file, string $carpeta): ?string {
+    $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+    $permitidos = ['jpg','jpeg','png','webp'];
+
+    if (!in_array($ext, $permitidos) || $file['size'] > 2 * 1024 * 1024) {
+        return null;
+    }
+
+    $destino = ROOT_PATH . '/public/img/' . $carpeta . '/';
+    if (!is_dir($destino)) mkdir($destino, 0755, true);
+
+    $nombre = uniqid($carpeta . '_', true) . '.' . $ext;
+    if (move_uploaded_file($file['tmp_name'], $destino . $nombre)) {
+        return 'img/' . $carpeta . '/' . $nombre;
+    }
+    return null;
+}
+// ── BOLETAS (vista admin) ───────────────────────────────────
+public function boletas(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    // Filtros opcionales por fecha
+    $desde = $_GET['desde'] ?? date('Y-m-01'); // primer día del mes
+    $hasta = $_GET['hasta'] ?? date('Y-m-d');
+
+    $s = $db->prepare("
+        SELECT b.*, u.nombre as cajero, m.numero as mn
+        FROM boletas b
+        JOIN usuarios u ON u.id = b.cajero_id
+        JOIN pedidos pe ON pe.id = b.pedido_id
+        JOIN mesas m ON m.id = pe.mesa_id
+        WHERE DATE(b.created_at) BETWEEN ? AND ?
+        ORDER BY b.created_at DESC
+    ");
+    $s->execute([$desde, $hasta]);
+    $boletas = $s->fetchAll();
+
+    // Totales del rango
+    $total_periodo = array_sum(array_column($boletas, 'total'));
+
+    $titulo = 'Boletas';
+    $this->view('admin/boletas', compact('titulo','boletas','desde','hasta','total_periodo'));
+}
+// ── RESERVAS (vista admin) ───────────────────────────────────
+public function reservas(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    $fecha = $_GET['fecha'] ?? date('Y-m-d');
+
+    $s = $db->prepare("
+        SELECT r.*, m.numero as mn, u.nombre as creado_por_nombre
+        FROM reservas r
+        LEFT JOIN mesas m ON m.id = r.mesa_id
+        LEFT JOIN usuarios u ON u.id = r.creado_por
+        WHERE r.fecha = ?
+        ORDER BY r.hora
+    ");
+    $s->execute([$fecha]);
+    $reservas = $s->fetchAll();
+
+    $mesas = $db->query("SELECT * FROM mesas WHERE activa=1 ORDER BY numero")->fetchAll();
+
+    $flash  = get_flash();
+    $titulo = 'Reservas';
+    $this->view('admin/reservas', compact('titulo','reservas','mesas','fecha','flash'));
+}
+
+public function reserva_guardar(): void {
+    requerir_rol(ROL_ADMIN);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $this->redirect('admin/reservas'); return;
+    }
+
+    $db = Database::get();
+    $id = (int)($_POST['id'] ?? 0);
+
+    $datos = [
+        'cliente_nombre' => sanitize($_POST['cliente_nombre'] ?? ''),
+        'telefono'       => sanitize($_POST['telefono']       ?? ''),
+        'fecha'          => $_POST['fecha']    ?? date('Y-m-d'),
+        'hora'           => $_POST['hora']     ?? '12:00',
+        'personas'       => (int)($_POST['personas'] ?? 2),
+        'mesa_id'        => !empty($_POST['mesa_id']) ? (int)$_POST['mesa_id'] : null,
+        'estado'         => $_POST['estado']   ?? 'pendiente',
+        'observaciones'  => sanitize($_POST['observaciones'] ?? ''),
+    ];
+
+    if ($id > 0) {
+        $sets = implode(',', array_map(fn($k) => "`{$k}`=?", array_keys($datos)));
+        $vals = array_values($datos);
+        $vals[] = $id;
+        $db->prepare("UPDATE reservas SET {$sets} WHERE id=?")->execute($vals);
+        flash('success', 'Reserva actualizada.');
+    } else {
+        $datos['creado_por'] = $_SESSION['usuario_id'] ?? null;
+        $cols = implode(',', array_map(fn($k) => "`{$k}`", array_keys($datos)));
+        $phs  = implode(',', array_fill(0, count($datos), '?'));
+        $db->prepare("INSERT INTO reservas({$cols}) VALUES({$phs})")
+           ->execute(array_values($datos));
+        flash('success', 'Reserva creada.');
+    }
+
+    bitacora('guardar_reserva','reservas',$id);
+    $this->redirect('admin/reservas?fecha=' . ($_POST['fecha'] ?? date('Y-m-d')));
+}
+
+public function reserva_eliminar(): void {
+    requerir_rol(ROL_ADMIN);
+    $id = (int)($_GET['id'] ?? 0);
+    $db = Database::get();
+
+    $s = $db->prepare("SELECT fecha FROM reservas WHERE id=?");
+    $s->execute([$id]);
+    $fecha = $s->fetchColumn();
+
+    $db->prepare("DELETE FROM reservas WHERE id=?")->execute([$id]);
+
+    bitacora('eliminar_reserva','reservas',$id);
+    flash('success','Reserva eliminada.');
+    $this->redirect('admin/reservas?fecha=' . ($fecha ?: date('Y-m-d')));
+}
+// ── REPORTES ──────────────────────────────────────────────────
+public function reportes(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    $desde = $_GET['desde'] ?? date('Y-m-01');
+    $hasta = $_GET['hasta'] ?? date('Y-m-d');
+
+    // Ventas por día
+    $s = $db->prepare("
+        SELECT DATE(created_at) as fecha, SUM(total) as total, COUNT(*) as cnt
+        FROM boletas
+        WHERE DATE(created_at) BETWEEN ? AND ?
+        GROUP BY DATE(created_at)
+        ORDER BY fecha
+    ");
+    $s->execute([$desde, $hasta]);
+    $ventas_dia = $s->fetchAll();
+
+    // Ventas por método de pago
+    $s = $db->prepare("
+        SELECT metodo_pago, SUM(total) as total, COUNT(*) as cnt
+        FROM boletas
+        WHERE DATE(created_at) BETWEEN ? AND ?
+        GROUP BY metodo_pago
+    ");
+    $s->execute([$desde, $hasta]);
+    $ventas_metodo = $s->fetchAll();
+
+    // Top platos más vendidos
+    $s = $db->prepare("
+        SELECT pl.nombre, pl.foto, SUM(dp.cantidad) as cantidad,
+               SUM(dp.subtotal) as total
+        FROM detalle_pedido dp
+        JOIN platos pl ON pl.id = dp.plato_id
+        JOIN pedidos pe ON pe.id = dp.pedido_id
+        WHERE DATE(pe.created_at) BETWEEN ? AND ?
+        GROUP BY dp.plato_id
+        ORDER BY cantidad DESC
+        LIMIT 10
+    ");
+    $s->execute([$desde, $hasta]);
+    $top_platos = $s->fetchAll();
+
+    // Horas pico (agregado de todo el rango)
+    $s = $db->prepare("
+        SELECT HOUR(created_at) as hora, COUNT(*) as cnt, SUM(total) as total
+        FROM boletas
+        WHERE DATE(created_at) BETWEEN ? AND ?
+        GROUP BY HOUR(created_at)
+        ORDER BY hora
+    ");
+    $s->execute([$desde, $hasta]);
+    $horas_pico = $s->fetchAll();
+
+    // Rendimiento por mesero
+    $s = $db->prepare("
+        SELECT u.nombre, COUNT(DISTINCT pe.id) as pedidos, SUM(pe.total) as total
+        FROM pedidos pe
+        JOIN usuarios u ON u.id = pe.mesero_id
+        WHERE DATE(pe.created_at) BETWEEN ? AND ?
+        AND pe.estado = 'cobrado'
+        GROUP BY pe.mesero_id
+        ORDER BY total DESC
+    ");
+    $s->execute([$desde, $hasta]);
+    $por_mesero = $s->fetchAll();
+
+    // Totales generales
+    $total_general = array_sum(array_column($ventas_dia, 'total'));
+    $total_boletas = array_sum(array_column($ventas_dia, 'cnt'));
+    $ticket_prom   = $total_boletas > 0 ? $total_general / $total_boletas : 0;
+
+    $titulo = 'Reportes';
+    $this->view('admin/reportes', compact(
+        'titulo','desde','hasta','ventas_dia','ventas_metodo',
+        'top_platos','horas_pico','por_mesero',
+        'total_general','total_boletas','ticket_prom'
+    ));
+}
+
+// Exportar reporte a Excel (CSV simple)
+public function reporte_excel(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    $desde = $_GET['desde'] ?? date('Y-m-01');
+    $hasta = $_GET['hasta'] ?? date('Y-m-d');
+
+    $s = $db->prepare("
+        SELECT b.serie, b.numero, m.numero as mesa, u.nombre as cajero,
+               b.metodo_pago, b.total, b.created_at
+        FROM boletas b
+        JOIN pedidos pe ON pe.id = b.pedido_id
+        JOIN mesas m ON m.id = pe.mesa_id
+        JOIN usuarios u ON u.id = b.cajero_id
+        WHERE DATE(b.created_at) BETWEEN ? AND ?
+        ORDER BY b.created_at
+    ");
+    $s->execute([$desde, $hasta]);
+    $rows = $s->fetchAll();
+
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename=reporte_' . $desde . '_a_' . $hasta . '.csv');
+
+    $out = fopen('php://output', 'w');
+    // BOM para que Excel lea UTF-8 correctamente
+    fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+
+    fputcsv($out, ['Boleta','Mesa','Cajero','Método de pago','Total','Fecha']);
+    foreach ($rows as $r) {
+        fputcsv($out, [
+            $r['serie'] . '-' . str_pad($r['numero'],5,'0',STR_PAD_LEFT),
+            'Mesa ' . $r['mesa'],
+            $r['cajero'],
+            ucfirst($r['metodo_pago']),
+            number_format((float)$r['total'], 2),
+            date('d/m/Y H:i', strtotime($r['created_at'])),
+        ]);
+    }
+    fclose($out);
+    exit;
+}
+// ── BITÁCORA ──────────────────────────────────────────────────
+public function bitacora(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    $pagina  = max(1, (int)($_GET['pagina'] ?? 1));
+    $por_pag = 30;
+    $offset  = ($pagina - 1) * $por_pag;
+
+    // Filtro opcional por acción
+    $filtro_accion = $_GET['accion'] ?? '';
+
+    $where  = '';
+    $params = [];
+    if ($filtro_accion) {
+        $where = "WHERE b.accion = ?";
+        $params[] = $filtro_accion;
+    }
+
+    // Total de registros
+    $sCount = $db->prepare("SELECT COUNT(*) FROM bitacora b $where");
+    $sCount->execute($params);
+    $total = (int)$sCount->fetchColumn();
+    $total_paginas = max(1, ceil($total / $por_pag));
+
+    // Registros de la página actual
+    $sql = "
+        SELECT b.*, u.nombre as usuario
+        FROM bitacora b
+        LEFT JOIN usuarios u ON u.id = b.usuario_id
+        $where
+        ORDER BY b.created_at DESC
+        LIMIT $por_pag OFFSET $offset
+    ";
+    $s = $db->prepare($sql);
+    $s->execute($params);
+    $registros = $s->fetchAll();
+
+    // Lista de acciones distintas para el filtro
+    $acciones = $db->query("
+        SELECT DISTINCT accion FROM bitacora ORDER BY accion
+    ")->fetchAll(PDO::FETCH_COLUMN);
+
+    $titulo = 'Bitácora';
+    $this->view('admin/bitacora', compact(
+        'titulo','registros','pagina','total_paginas',
+        'total','acciones','filtro_accion'
+    ));
+}
 }

@@ -220,3 +220,81 @@ textarea.form-control { resize:vertical; min-height:80px }
   .g2,.g3,.g4 { grid-template-columns:1fr }
   .page-content { padding:14px }
 }
+/* Grid */
+.grid.g2{
+    display:grid;
+    grid-template-columns:2fr 1fr;
+    gap:20px;
+}
+
+/* Responsive */
+@media(max-width:1200px){
+    .grid.g2{
+        grid-template-columns:1fr;
+    }
+}
+
+/* Tarjetas */
+.card{
+    overflow:hidden;
+}
+
+.card-body{
+    padding:20px;
+}
+
+/* Gráfico barras */
+.chart-container{
+    position:relative;
+    width:100%;
+    height:300px;
+}
+
+/* Gráfico dona */
+.chart-donut-container{
+    position:relative;
+    width:100%;
+    height:280px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+
+.chart-donut-container canvas{
+    max-width:220px !important;
+    max-height:220px !important;
+}
+
+/* Tablet */
+@media(max-width:768px){
+
+    .chart-container{
+        height:250px;
+    }
+
+    .chart-donut-container{
+        height:220px;
+    }
+
+    .chart-donut-container canvas{
+        max-width:170px !important;
+        max-height:170px !important;
+    }
+}
+
+/* Celular */
+@media(max-width:480px){
+
+    .chart-container{
+        height:200px;
+    }
+
+    .chart-donut-container{
+        height:180px;
+    }
+
+    .chart-donut-container canvas{
+        max-width:130px !important;
+        max-height:130px !important;
+    }
+}
