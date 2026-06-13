@@ -45,7 +45,7 @@
       <?php ni('chart-bar',      'Reportes',       'admin/reportes',  $uri) ?>
       <?php ni('list-check',     'Bitácora',       'admin/bitacora',  $uri) ?>
       <div class="nav-sec">Sistema</div>
-      <?php ni('qrcode',         'Carta QR',       'qr/carta',        $uri) ?>
+     <?php ni('qrcode', 'Carta QR', 'admin/carta_qr', $uri) ?>
       <?php ni('gear',           'Configuración',  'admin/config',    $uri) ?>
 
     <?php elseif ($rol === ROL_MESERO): ?>
@@ -122,5 +122,9 @@
 </div>
 
 <script src="<?= BASE_URL ?>/js/app.js"></script>
+<!-- Overlay sidebar móvil -->
+<div class="sb-overlay" id="sb-overlay"></div>
+
+
 </body>
 </html>

@@ -628,4 +628,219 @@ public function bitacora(): void {
         'total','acciones','filtro_accion'
     ));
 }
+// ── VARIANTES DE PLATO ────────────────────────────────────────
+public function variante_guardar(): void {
+    requerir_rol(ROL_ADMIN);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $this->redirect('admin/carta'); return;
+    }
+    $db      = Database::get();
+    $id      = (int)($_POST['id']       ?? 0);
+    $plato   = (int)($_POST['plato_id'] ?? 0);
+    $nombre  = sanitize($_POST['nombre']  ?? '');
+    $precio  = (float)($_POST['precio']   ?? 0);
+    $activa  = (int)isset($_POST['activa']);
+
+    if ($id > 0) {
+        $db->prepare("UPDATE variantes_plato SET nombre=?,precio=?,activa=? WHERE id=?")
+           ->execute([$nombre, $precio, $activa, $id]);
+    } else {
+        $db->prepare("INSERT INTO variantes_plato(plato_id,nombre,precio,activa) VALUES(?,?,?,?)")
+           ->execute([$plato, $nombre, $precio, $activa]);
+    }
+    flash('success','Variante guardada.');
+    $this->redirect('admin/carta_detalle?id=' . $plato);
+}
+
+public function variante_eliminar(): void {
+    requerir_rol(ROL_ADMIN);
+    $id      = (int)($_GET['id']      ?? 0);
+    $plato   = (int)($_GET['plato']   ?? 0);
+    Database::get()->prepare("DELETE FROM variantes_plato WHERE id=?")->execute([$id]);
+    flash('success','Variante eliminada.');
+    $this->redirect('admin/carta_detalle?id=' . $plato);
+}
+
+// ── OPCIONES DE PERSONALIZACIÓN ───────────────────────────────
+public function opcion_guardar(): void {
+    requerir_rol(ROL_ADMIN);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $this->redirect('admin/carta'); return;
+    }
+    $db     = Database::get();
+    $id     = (int)($_POST['id']       ?? 0);
+    $plato  = (int)($_POST['plato_id'] ?? 0);
+    $preg   = sanitize($_POST['pregunta'] ?? '');
+    $tipo   = $_POST['tipo'] ?? 'sino';
+    $vals   = sanitize($_POST['valores']  ?? '');
+
+    if ($id > 0) {
+        $db->prepare("UPDATE opciones_personalizacion SET pregunta=?,tipo=? WHERE id=?")
+           ->execute([$preg, $tipo, $id]);
+    } else {
+        $db->prepare("
+            INSERT INTO opciones_personalizacion(plato_id,pregunta,tipo)
+            VALUES(?,?,?)
+        ")->execute([$plato, $preg, $tipo]);
+        $id = (int)$db->lastInsertId();
+    }
+
+    // Guardar valores si es tipo lista
+    if ($tipo === 'lista' && $vals) {
+        $db->prepare("DELETE FROM opciones_valores WHERE opcion_id=?")->execute([$id]);
+        foreach (explode(',', $vals) as $v) {
+            $v = trim($v);
+            if ($v) {
+                $db->prepare("INSERT INTO opciones_valores(opcion_id,valor) VALUES(?,?)")
+                   ->execute([$id, $v]);
+            }
+        }
+    }
+
+    flash('success','Opción guardada.');
+    $this->redirect('admin/carta_detalle?id=' . $plato);
+}
+
+public function opcion_eliminar(): void {
+    requerir_rol(ROL_ADMIN);
+    $id    = (int)($_GET['id']    ?? 0);
+    $plato = (int)($_GET['plato'] ?? 0);
+    $db    = Database::get();
+    $db->prepare("DELETE FROM opciones_valores WHERE opcion_id=?")->execute([$id]);
+    $db->prepare("DELETE FROM opciones_personalizacion WHERE id=?")->execute([$id]);
+    flash('success','Opción eliminada.');
+    $this->redirect('admin/carta_detalle?id=' . $plato);
+}
+
+// ── DETALLE DE PLATO (variantes + opciones) ───────────────────
+public function carta_detalle(): void {
+    requerir_rol(ROL_ADMIN);
+    $id = (int)($_GET['id'] ?? 0);
+    $db = Database::get();
+
+    $s = $db->prepare("
+        SELECT p.*, c.nombre as cat_nombre
+        FROM platos p JOIN categorias c ON c.id=p.categoria_id
+        WHERE p.id=?
+    ");
+    $s->execute([$id]);
+    $plato = $s->fetch();
+
+    if (!$plato) { $this->redirect('admin/carta'); return; }
+
+    $s = $db->prepare("SELECT * FROM variantes_plato WHERE plato_id=? ORDER BY precio");
+    $s->execute([$id]);
+    $variantes = $s->fetchAll();
+
+    $s = $db->prepare("
+        SELECT op.*, GROUP_CONCAT(ov.valor ORDER BY ov.id SEPARATOR ',') as valores
+        FROM opciones_personalizacion op
+        LEFT JOIN opciones_valores ov ON ov.opcion_id=op.id
+        WHERE op.plato_id=? GROUP BY op.id
+    ");
+    $s->execute([$id]);
+    $opciones = $s->fetchAll();
+
+    $flash  = get_flash();
+    $titulo = 'Detalle: ' . $plato['nombre'];
+    $this->view('admin/carta_detalle', compact('titulo','plato','variantes','opciones','flash'));
+}
+// ── CARTA QR (gestión desde admin) ───────────────────────────
+public function carta_qr(): void {
+    requerir_rol(ROL_ADMIN);
+    $db = Database::get();
+
+    // URL de la carta pública
+    $url_carta = 'http://' . $_SERVER['HTTP_HOST'] . '/cevicheria/public/qr/carta';
+
+    // Categorías con platos para preview
+    $categorias = $db->query("
+        SELECT c.*, COUNT(p.id) as total_platos
+        FROM categorias c
+        LEFT JOIN platos p ON p.categoria_id=c.id AND p.activo=1
+        GROUP BY c.id
+        ORDER BY c.orden
+    ")->fetchAll();
+
+    // Stats
+    $total_platos  = (int)$db->query("SELECT COUNT(*) FROM platos WHERE activo=1")->fetchColumn();
+    $total_cats    = (int)$db->query("SELECT COUNT(*) FROM categorias WHERE activa=1")->fetchColumn();
+    $promo_activa  = $db->query("
+        SELECT pr.*, p.nombre as pnom
+        FROM promociones pr JOIN platos p ON p.id=pr.plato_id
+        WHERE pr.activa=1 LIMIT 1
+    ")->fetch();
+
+    $cfg = [
+        'nombre'   => get_config('nombre_negocio','Cevichería Huanta'),
+        'qr_yape'  => get_config('qr_yape'),
+        'qr_plin'  => get_config('qr_plin'),
+        'logo'     => get_config('logo'),
+    ];
+
+   $titulo = 'Carta QR';
+$this->view('admin/carta_qr', compact(
+    'titulo','url_carta','categorias',
+    'total_platos','total_cats','promo_activa','cfg'
+));
+}
+
+// ── PROMOCIONES ───────────────────────────────────────────────
+public function promo_guardar(): void {
+    requerir_rol(ROL_ADMIN);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $this->redirect('admin/carta_qr'); return;
+    }
+
+    $db      = Database::get();
+    $id      = (int)($_POST['id']       ?? 0);
+    $activa  = (int)isset($_POST['activa']);
+    $datos   = [
+        'plato_id'     => (int)($_POST['plato_id']     ?? 0),
+        'descripcion'  => sanitize($_POST['descripcion'] ?? ''),
+        'precio_promo' => (float)($_POST['precio_promo'] ?? 0),
+        'fecha_inicio' => $_POST['fecha_inicio']          ?? date('Y-m-d'),
+        'fecha_fin'    => !empty($_POST['fecha_fin']) ? $_POST['fecha_fin'] : null,
+        'activa'       => $activa,
+    ];
+
+    if ($id > 0) {
+        $sets = implode(',', array_map(fn($k) => "`{$k}`=?", array_keys($datos)));
+        $vals = array_values($datos); $vals[] = $id;
+        $db->prepare("UPDATE promociones SET {$sets} WHERE id=?")->execute($vals);
+        flash('success','Promoción actualizada.');
+    } else {
+        // Desactivar otras promos si se activa esta
+        if ($activa) {
+            $db->query("UPDATE promociones SET activa=0");
+        }
+        $cols = implode(',', array_map(fn($k) => "`{$k}`", array_keys($datos)));
+        $phs  = implode(',', array_fill(0, count($datos), '?'));
+        $db->prepare("INSERT INTO promociones({$cols}) VALUES({$phs})")
+           ->execute(array_values($datos));
+        flash('success','Promoción creada.');
+    }
+
+    $this->redirect('admin/carta_qr');
+}
+
+public function promo_toggle(): void {
+    requerir_rol(ROL_ADMIN);
+    $id = (int)($_GET['id'] ?? 0);
+    $db = Database::get();
+    // Solo una activa a la vez
+    $db->query("UPDATE promociones SET activa=0");
+    $db->prepare("UPDATE promociones SET activa=1 WHERE id=?")->execute([$id]);
+    flash('success','Promoción activada.');
+    $this->redirect('admin/carta_qr');
+}
+
+public function promo_desactivar(): void {
+    requerir_rol(ROL_ADMIN);
+    $id = (int)($_GET['id'] ?? 0);
+    Database::get()->prepare("UPDATE promociones SET activa=0 WHERE id=?")
+                   ->execute([$id]);
+    flash('success','Promoción desactivada.');
+    $this->redirect('admin/carta_qr');
+}
 }

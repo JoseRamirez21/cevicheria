@@ -80,27 +80,17 @@
   </div>
 
   <!-- Acciones -->
-  <div style="padding:8px 12px;border-top:1px solid var(--crema-dk);display:flex;gap:6px">
-    <button class="btn btn-outline btn-sm" style="flex:1"
-            onclick='editarPlato(<?= htmlspecialchars(json_encode($p), ENT_QUOTES) ?>)'>
-      ✏️ Editar
-    </button>
-    <a href="<?= BASE_URL ?>/admin/plato_toggle?id=<?= $p['id'] ?>"
-   class="btn btn-sm <?= $p['activo'] ? 'btn-danger' : 'btn-success' ?>"
-   onclick="return confirm('¿Cambiar estado del plato?')"
-   title="<?= $p['activo'] ? 'Desactivar' : 'Activar' ?>">
-  <?php if ($p['activo']): ?>
-    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="3 6 5 6 21 6"></polyline>
-      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-      <path d="M10 11v6"></path><path d="M14 11v6"></path>
-      <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
-    </svg>
-  <?php else: ?>
-    ✅
-  <?php endif; ?>
-</a>
-  </div>
+<div style="padding:8px 12px;border-top:1px solid var(--crema-dk);display:flex;gap:6px">
+  <a href="<?= BASE_URL ?>/admin/carta_detalle?id=<?= $p['id'] ?>"
+     class="btn btn-outline btn-sm" style="flex:1">
+    ✏️ Editar / Variantes
+  </a>
+  <a href="<?= BASE_URL ?>/admin/plato_toggle?id=<?= $p['id'] ?>"
+     class="btn btn-sm <?= $p['activo'] ? 'btn-danger' : 'btn-success' ?>"
+     onclick="return confirm('¿Cambiar estado del plato?')">
+    <?= $p['activo'] ? 'Desactivar' : 'Activar' ?>
+  </a>
+</div>
 </div>
 <?php endforeach; ?>
 
