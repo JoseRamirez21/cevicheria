@@ -24,29 +24,31 @@
     <?php
       $rol = $_SESSION['usuario']['rol_id'] ?? 0;
       $uri = $_SERVER['REQUEST_URI'];
-      function ni(string $ico, string $lbl, string $ruta, string $uri): void {
-        $a = strpos($uri, $ruta) !== false ? 'activo' : '';
-        echo "<a href='".BASE_URL."/{$ruta}' class='nav-item {$a}'>
-                <span class='ni'><i class='fas fa-{$ico}'></i></span>{$lbl}</a>";
+      if (!function_exists('ni')) {
+        function ni(string $ico, string $lbl, string $ruta, string $uri): void {
+          $a = strpos($uri, $ruta) !== false ? 'activo' : '';
+          echo "<a href='".BASE_URL."/{$ruta}' class='nav-item {$a}'>
+                  <span class='ni'><i class='fas fa-{$ico}'></i></span>{$lbl}</a>";
+        }
       }
     ?>
 
     <?php if ($rol === ROL_ADMIN): ?>
       <div class="nav-sec">Principal</div>
-      <?php ni('chart-pie',      'Dashboard',     'admin/dashboard', $uri) ?>
-      <?php ni('utensils',       'Carta',          'admin/carta',     $uri) ?>
-      <?php ni('border-all',     'Mesas',          'admin/mesas',     $uri) ?>
-      <?php ni('users',          'Usuarios',       'admin/usuarios',  $uri) ?>
+      <?php ni('chart-pie',      'Dashboard',     'admin/dashboard',  $uri) ?>
+      <?php ni('utensils',       'Carta',          'admin/carta',      $uri) ?>
+      <?php ni('border-all',     'Mesas',          'admin/mesas',      $uri) ?>
+      <?php ni('users',          'Usuarios',       'admin/usuarios',   $uri) ?>
       <div class="nav-sec">Operación</div>
-      <?php ni('calendar-days',  'Reservas',       'admin/reservas',  $uri) ?>
-      <?php ni('receipt',        'Boletas',        'admin/boletas',   $uri) ?>
-      <?php ni('cash-register',  'Caja',           'admin/caja',      $uri) ?>
+      <?php ni('calendar-days',  'Reservas',       'admin/reservas',   $uri) ?>
+      <?php ni('receipt',        'Boletas',        'admin/boletas',    $uri) ?>
+      <?php ni('cash-register',  'Caja',           'admin/caja',       $uri) ?>
       <div class="nav-sec">Análisis</div>
-      <?php ni('chart-bar',      'Reportes',       'admin/reportes',  $uri) ?>
-      <?php ni('list-check',     'Bitácora',       'admin/bitacora',  $uri) ?>
+      <?php ni('chart-bar',      'Reportes',       'admin/reportes',   $uri) ?>
+      <?php ni('list-check',     'Bitácora',       'admin/bitacora',   $uri) ?>
       <div class="nav-sec">Sistema</div>
-     <?php ni('qrcode', 'Carta QR', 'admin/carta_qr', $uri) ?>
-      <?php ni('gear',           'Configuración',  'admin/config',    $uri) ?>
+      <?php ni('qrcode',         'Carta QR',       'admin/carta_qr',   $uri) ?>
+      <?php ni('gear',           'Configuración',  'admin/config',     $uri) ?>
 
     <?php elseif ($rol === ROL_MESERO): ?>
       <div class="nav-sec">Mi área</div>
@@ -77,6 +79,9 @@
     </div>
   </aside>
 
+  <!-- Overlay para cerrar sidebar en móvil -->
+  <div class="sb-overlay" id="sb-overlay"></div>
+
   <!-- CONTENIDO -->
   <div class="main-content">
 
@@ -86,7 +91,9 @@
         <button class="notif-btn" id="btn-sb" style="font-size:.9rem">
           <i class="fas fa-bars"></i>
         </button>
-        <span class="topbar-titulo"><?= htmlspecialchars($titulo ?? 'Panel') ?></span>
+        <span class="topbar-titulo">
+          <?= htmlspecialchars($titulo ?? 'Panel') ?>
+        </span>
       </div>
       <div class="topbar-right">
         <button class="notif-btn" id="btn-notif" title="Notificaciones">
@@ -105,7 +112,15 @@
 
     <!-- PÁGINA -->
     <main class="page-content">
-      <?php require $content_view; ?>
+      <?php
+        if (!empty($content_view) && file_exists($content_view)) {
+          require $content_view;
+        } else {
+          echo "<div class='card'><div class='card-body text-center' style='padding:40px'>
+                <p class='text-gris'>Vista no encontrada.</p>
+                </div></div>";
+        }
+      ?>
     </main>
 
   </div>
@@ -122,9 +137,20 @@
 </div>
 
 <script src="<?= BASE_URL ?>/js/app.js"></script>
-<!-- Overlay sidebar móvil -->
-<div class="sb-overlay" id="sb-overlay"></div>
+<script>
+// Sidebar móvil
+const btnSb  = document.getElementById('btn-sb');
+const sb     = document.getElementById('sidebar');
+const sbOv   = document.getElementById('sb-overlay');
 
-
+btnSb?.addEventListener('click', () => {
+  sb?.classList.toggle('open');
+  sbOv?.classList.toggle('activo');
+});
+sbOv?.addEventListener('click', () => {
+  sb?.classList.remove('open');
+  sbOv?.classList.remove('activo');
+});
+</script>
 </body>
 </html>

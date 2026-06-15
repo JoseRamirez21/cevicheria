@@ -355,9 +355,8 @@ public function boletas(): void {
     requerir_rol(ROL_ADMIN);
     $db = Database::get();
 
-    // Filtros opcionales por fecha
-    $desde = $_GET['desde'] ?? date('Y-m-01'); // primer día del mes
-    $hasta = $_GET['hasta'] ?? date('Y-m-d');
+    $desde         = isset($_GET['desde']) && $_GET['desde'] !== '' ? $_GET['desde'] : date('Y-m-01');
+    $hasta         = isset($_GET['hasta']) && $_GET['hasta'] !== '' ? $_GET['hasta'] : date('Y-m-d');
 
     $s = $db->prepare("
         SELECT b.*, u.nombre as cajero, m.numero as mn
@@ -371,11 +370,16 @@ public function boletas(): void {
     $s->execute([$desde, $hasta]);
     $boletas = $s->fetchAll();
 
-    // Totales del rango
-    $total_periodo = array_sum(array_column($boletas, 'total'));
+    $total_periodo = 0;
+    foreach ($boletas as $b) {
+        $total_periodo += (float)$b['total'];
+    }
 
+    $flash  = get_flash();
     $titulo = 'Boletas';
-    $this->view('admin/boletas', compact('titulo','boletas','desde','hasta','total_periodo'));
+    $this->view('admin/boletas', compact(
+        'titulo','boletas','desde','hasta','total_periodo','flash'
+    ));
 }
 // ── RESERVAS (vista admin) ───────────────────────────────────
 public function reservas(): void {
